@@ -16,41 +16,37 @@ from pathlib import Path
 
 from crush_calc import compute_crush_series, corn_wheat_spread, soy_corn_ratio
 from data_loader import TICKERS, load_all
-from trade_data import COMMODITIES, EU_MEMBERS, NOTE as TRADE_NOTE
+from trade_data import COMMODITIES, NOTE as TRADE_NOTE
 
 
-def _expand_rows(rows):
-    """Expand any ('EU', 'European Union', mmt) row into one entry per EU
-    member state (same bloc-wide value, flagged is_eu), and compute how much
-    of the table this list of countries actually sums to (counting the EU
-    bloc once, not 27 times)."""
-    coverage = 0.0
+def _rows_payload(rows):
+    """Turn a (iso3, country, mmt, estimated, year) tuple list into dict rows
+    plus the straight sum of mmt actually sampled (no EU-bloc expansion —
+    every row here is already a single real country pulled from UN Comtrade)."""
     out = []
-    for iso3, country, mmt in rows:
-        coverage += mmt
-        if iso3 == "EU":
-            for member in EU_MEMBERS:
-                out.append({"iso3": member, "country": country, "mmt": mmt, "is_eu": True})
-        else:
-            out.append({"iso3": iso3, "country": country, "mmt": mmt, "is_eu": False})
-    return out, coverage
+    sampled_mmt = 0.0
+    for iso3, country, mmt, estimated, year in rows:
+        sampled_mmt += mmt
+        out.append({
+            "iso3": iso3, "country": country, "mmt": mmt,
+            "estimated": estimated, "year": year,
+        })
+    return out, sampled_mmt
 
 
 def _commodity_payload(c):
-    exp_rows, exp_coverage = _expand_rows(c["exports"])
-    imp_rows, imp_coverage = _expand_rows(c["imports"])
-    other = c.get("other_mmt", {"exports": 0.0, "imports": 0.0})
+    exp_rows, exp_sampled = _rows_payload(c["exports"])
+    imp_rows, imp_sampled = _rows_payload(c["imports"])
     return {
         "label": c["label"],
         "source": c["source"],
-        "total_mmt": c["total_mmt"],
         "exports": exp_rows,
         "imports": imp_rows,
         "coverage": {
-            "exports_pct": round(exp_coverage / c["total_mmt"] * 100, 1),
-            "imports_pct": round(imp_coverage / c["total_mmt"] * 100, 1),
-            "other_exports_mmt": round(other.get("exports", 0.0), 2),
-            "other_imports_mmt": round(other.get("imports", 0.0), 2),
+            "exports_sampled_mmt": round(exp_sampled, 2),
+            "imports_sampled_mmt": round(imp_sampled, 2),
+            "exports_n": len(exp_rows),
+            "imports_n": len(imp_rows),
         },
     }
 
@@ -273,8 +269,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   </div>
 
   <div class="panel">
-    <h2>🌍 Global Trade Flows</h2>
-    <p class="desc">Country-level exports/imports by commodity, straight from USDA FAS's own world trade tables. Hover a country for its volume. Color scale: red = lower volume, green = higher volume (scaled within each view).</p>
+    <h2>🌍 Global Trade Flows (2024 actuals, UN Comtrade)</h2>
+    <p class="desc">Country-level exports/imports by commodity, pulled directly from UN Comtrade customs declarations (HS codes, 2024 calendar year, 2023 fallback noted per country) — real per-country figures, not a USDA EU-bloc estimate. Hover a country for its volume and sourcing. Color scale: red = lower volume, green = higher volume (scaled within each view). Note: this is historical 2024/2023 trade data, a different vintage from the real-time 2026 futures data in the rest of this dashboard.</p>
     <div class="map-toggle" id="commodityToggle"></div>
     <div class="map-toggle">
       <button id="btnExports" class="active" onclick="showTradeMap(currentCommodity, 'exports')">Exports</button>
@@ -405,9 +401,7 @@ function tradeTrace(commodityKey, kind) {
     locationmode: "ISO-3",
     locations: rows.map(r => r.iso3),
     z: rows.map(r => r.mmt),
-    text: rows.map(r => r.is_eu
-      ? `${r.country} (EU bloc total — not broken out by member state by USDA)<br>${r.mmt.toFixed(2)} MMT (MY 2026/27)`
-      : `${r.country}<br>${r.mmt.toFixed(2)} MMT (MY 2026/27)`),
+    text: rows.map(r => `${r.country}${r.estimated ? " (est.)" : ""}<br>${r.mmt.toFixed(2)} MMT (CY ${r.year}, UN Comtrade)`),
     hoverinfo: "text",
     colorscale: "RdYlGn",
     colorbar: { title: "MMT / yr", tickfont: { color: "#e6edf3" }, titlefont: { color: "#e6edf3" } },
@@ -421,13 +415,12 @@ function showTradeMap(commodityKey, kind) {
   const commodity = DATA.trade.commodities[commodityKey];
   Plotly.react("tradeMap", tradeTrace(commodityKey, kind), mapLayoutBase, config);
   const cov = commodity.coverage;
-  const pct = kind === "exports" ? cov.exports_pct : cov.imports_pct;
-  const otherMmt = kind === "exports" ? cov.other_exports_mmt : cov.other_imports_mmt;
+  const n = kind === "exports" ? cov.exports_n : cov.imports_n;
+  const sampledMmt = kind === "exports" ? cov.exports_sampled_mmt : cov.imports_sampled_mmt;
   document.getElementById("tradeNote").textContent =
     `${commodity.label} ${kind === "exports" ? "exporters" : "importers"} — ${commodity.source}. ` +
-    `Shown countries (EU counted once) cover ${pct}% of USDA's ${commodity.total_mmt.toFixed(1)} MMT world total; ` +
-    `the remaining ${otherMmt.toFixed(2)} MMT is USDA's "Other"/"Unaccounted" residual across many smaller ` +
-    `countries not itemized in the source table. ` + DATA.trade.note;
+    `The ${n} countries shown here account for ${sampledMmt.toFixed(2)} MMT of documented 2024/2023 Comtrade ` +
+    `trade (a sample, not a verified world total — the free Comtrade API has no single "world total" call). ` + DATA.trade.note;
 }
 showTradeMap(currentCommodity, "exports");
 
