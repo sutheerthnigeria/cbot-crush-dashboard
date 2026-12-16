@@ -1,66 +1,232 @@
 """
 trade_data.py
 -------------
-Approximate global soybean trade flows (exports / imports) by country, for
-the "Global Soybean Trade Flows" map on the dashboard.
+Global exports/imports by country for all five contracts on the dashboard
+(soybeans, soybean meal, soybean oil, corn, wheat), for the "Global Trade
+Flows" map.
 
-IMPORTANT — unlike the futures price data in /data (real daily settlement
-prices scraped from Investing.com), these trade volumes are ILLUSTRATIVE,
-rounded, marketing-year estimates compiled from public reporting. They are
-meant to show realistic global trade patterns, not serve as a precise,
-citable customs dataset. Treat any single figure here as approximate.
+Unlike the illustrative placeholder this replaced, every figure below is
+read directly off USDA's own country-by-country world trade tables,
+published monthly and reviewed by USDA's interagency World Agricultural
+Outlook Board. These are the same tables USDA itself cites in the WASDE.
 
-Sources consulted (2025/26 marketing year unless noted):
-  - USDA FAS / WASDE, Oil Crops Outlook (Jan 2026): global soybean export
-    forecast ~187.6-189 million metric tons (MMT); Brazil exports ~112-114
-    MMT; US exports ~44.5 MMT in MY2025/26.
-  - China General Administration of Customs (GACC) via S&P Global Commodity
-    Insights: China imported a record 111.82 MMT of soybeans in calendar
-    2025 (+6.5% y/y); Brazil's share of that ~82.33 MMT.
-  - European Commission data (via topagrar.com): EU imported ~8.7 MMT of
-    soybeans Jul-2025 to mid-Mar-2026 (partial season) — annualized and
-    rounded here to the Netherlands as the bloc's dominant entry/trans-
-    shipment port (Rotterdam/Amsterdam), not Dutch domestic consumption.
-  - UkrAgroConsult / Oil World (via biofuelsdigest.com): Jan-Apr 2026
-    cumulative shipments — Brazil 40.24 MMT, US 17.04 MMT, Paraguay 3.94
-    MMT, Canada 1.17 MMT — used to sense-check relative country shares.
-  - Other importers (Mexico, Egypt, Indonesia, Thailand, Japan, Vietnam)
-    are rounded to typical recent annual volumes reported across the above
-    sources and general USDA PSD country tables; treat these as rough
-    estimates rather than cited point figures.
+Sources (current marketing-year forecast at time of writing):
+  - Wheat & Corn: USDA FAS, "Grain: World Markets and Trade", December 2026
+    https://apps.fas.usda.gov/psdonline/circulars/2026/12/grain.pdf
+    (World Wheat Exports/Imports and World Corn Exports/Imports tables,
+    MY 2026/27, converted from thousand to million metric tons)
+  - Soybeans, Soybean Meal, Soybean Oil: USDA FAS, "Oilseeds: World Markets
+    and Trade", November 2026
+    https://apps.fas.usda.gov/psdonline/circulars/2026/11/oilseeds.pdf
+    (Tables 07/08/09, MY 2026/27 forecast)
 
-Figures are in million metric tons (MMT) per marketing year.
+Notes on scope:
+  - Figures are in million metric tons (MMT) per marketing year, per USDA's
+    own forecast tables (not calendar-year customs data).
+  - The European Union, "Other"/"Others", and "Unaccounted" lines in USDA's
+    tables are bloc/residual aggregates, not single countries, so they are
+    left out of the country-level map below (a choropleth needs one ISO-3
+    code per shape) — the per-table TOTAL_MMT still reflects USDA's full
+    world total, EU and residual included, for an apples-to-apples check.
+  - These are USDA's own forecasts, which get revised monthly (next Grain
+    and Oilseeds WMT releases update these numbers) — not a live customs
+    feed. For actual historical trade flows, see USDA FAS PSD Online
+    (https://apps.fas.usda.gov/psdonline) or UN Comtrade for bilateral data.
+
+To refresh: re-run this module's WebFetch-sourced update against the latest
+circular PDFs linked above (or PSD Online once an API key is available) and
+replace the tuples below.
 """
 from __future__ import annotations
 
 # ISO-3166 alpha-3 codes (Plotly choropleth locationmode="ISO-3")
-EXPORTERS = [
-    # (iso3, country, volume_mmt)
-    ("BRA", "Brazil", 113.0),
-    ("USA", "United States", 44.5),
-    ("ARG", "Argentina", 7.0),
-    ("PRY", "Paraguay", 6.5),
-    ("CAN", "Canada", 3.5),
-    ("URY", "Uruguay", 2.0),
-]
+# Each entry: (iso3, country, million_metric_tons)
 
-IMPORTERS = [
-    ("CHN", "China", 112.0),
-    ("NLD", "Netherlands", 8.0),   # EU's dominant entry port (Rotterdam/Amsterdam)
-    ("MEX", "Mexico", 6.0),
-    ("EGY", "Egypt", 4.0),
-    ("JPN", "Japan", 3.0),
-    ("IDN", "Indonesia", 3.0),
-    ("THA", "Thailand", 2.5),
-    ("VNM", "Vietnam", 2.0),
-]
+WHEAT = {
+    "label": "Wheat",
+    "ticker": "ZW",
+    "source": "USDA FAS, Grain: World Markets and Trade, Dec 2026 (MY 2026/27)",
+    "total_mmt": 209.046,
+    "exports": [
+        ("RUS", "Russia", 38.000),
+        ("USA", "United States", 20.500),
+        ("CAN", "Canada", 30.500),
+        ("AUS", "Australia", 24.500),
+        ("ARG", "Argentina", 18.000),
+        ("UKR", "Ukraine", 10.500),
+        ("KAZ", "Kazakhstan", 9.500),
+        ("TUR", "Turkey", 6.000),
+        ("UZB", "Uzbekistan", 2.500),
+        ("BRA", "Brazil", 1.700),
+    ],
+    "imports": [
+        ("IDN", "Indonesia", 12.500),
+        ("EGY", "Egypt", 11.000),
+        ("DZA", "Algeria", 8.300),
+        ("BRA", "Brazil", 8.000),
+        ("PHL", "Philippines", 7.300),
+        ("BGD", "Bangladesh", 6.500),
+        ("VNM", "Vietnam", 6.400),
+        ("CHN", "China", 6.000),
+        ("MEX", "Mexico", 5.800),
+        ("NGA", "Nigeria", 5.700),
+        ("JPN", "Japan", 5.550),
+        ("USA", "United States", 4.000),
+        ("AFG", "Afghanistan", 4.700),
+        ("KOR", "Korea, South", 4.700),
+        ("YEM", "Yemen", 4.150),
+        ("SAU", "Saudi Arabia", 4.100),
+        ("UZB", "Uzbekistan", 4.000),
+        ("MAR", "Morocco", 3.700),
+        ("GBR", "United Kingdom", 3.600),
+        ("THA", "Thailand", 3.500),
+        ("TUR", "Turkey", 3.000),
+        ("SDN", "Sudan", 2.700),
+        ("KEN", "Kenya", 2.600),
+        ("ISR", "Israel", 2.400),
+        ("ECU", "Ecuador", 2.300),
+    ],
+}
+
+CORN = {
+    "label": "Corn",
+    "ticker": "ZC",
+    "source": "USDA FAS, Grain: World Markets and Trade, Dec 2026 (MY 2026/27)",
+    "total_mmt": 206.810,
+    "exports": [
+        ("USA", "United States", 80.000),
+        ("ARG", "Argentina", 44.000),
+        ("BRA", "Brazil", 41.000),
+        ("UKR", "Ukraine", 19.000),
+        ("RUS", "Russia", 3.200),
+        ("PRY", "Paraguay", 3.100),
+        ("CAN", "Canada", 2.800),
+        ("ZAF", "South Africa", 2.600),
+        ("MMR", "Myanmar (Burma)", 2.400),
+        ("SRB", "Serbia", 1.000),
+    ],
+    "imports": [
+        ("MEX", "Mexico", 26.700),
+        ("JPN", "Japan", 15.500),
+        ("VNM", "Vietnam", 15.200),
+        ("EGY", "Egypt", 12.500),
+        ("KOR", "Korea, South", 11.300),
+        ("COL", "Colombia", 8.700),
+        ("IRN", "Iran", 8.500),
+        ("PER", "Peru", 5.000),
+        ("DZA", "Algeria", 4.900),
+        ("SAU", "Saudi Arabia", 4.700),
+        ("TWN", "Taiwan", 4.550),
+        ("MYS", "Malaysia", 4.150),
+        ("CHN", "China", 4.000),
+        ("TUR", "Turkey", 3.500),
+        ("MAR", "Morocco", 3.450),
+        ("PHL", "Philippines", 3.200),
+        ("CHL", "Chile", 2.700),
+        ("GBR", "United Kingdom", 2.500),
+        ("CAN", "Canada", 2.000),
+        ("GTM", "Guatemala", 2.000),
+        ("BGD", "Bangladesh", 1.800),
+        ("BRA", "Brazil", 1.800),
+        ("KEN", "Kenya", 1.800),
+        ("THA", "Thailand", 1.800),
+        ("USA", "United States", 0.650),
+    ],
+}
+
+SOYBEANS = {
+    "label": "Soybeans",
+    "ticker": "ZS",
+    "source": "USDA FAS, Oilseeds: World Markets and Trade, Nov 2026 (MY 2026/27), Table 07",
+    "total_mmt": 192.55,
+    "exports": [
+        ("BRA", "Brazil", 118.00),
+        ("USA", "United States", 46.81),
+        ("PRY", "Paraguay", 7.35),
+        ("ARG", "Argentina", 6.75),
+        ("CAN", "Canada", 5.70),
+    ],
+    "imports": [
+        ("CHN", "China", 115.00),
+        ("MEX", "Mexico", 6.75),
+        ("ARG", "Argentina", 6.50),
+        ("EGY", "Egypt", 5.00),
+        ("TUR", "Turkey", 4.55),
+        ("THA", "Thailand", 4.40),
+        ("VNM", "Vietnam", 3.50),
+        ("JPN", "Japan", 3.30),
+        ("PAK", "Pakistan", 3.30),
+    ],
+}
+
+SOYBEAN_MEAL = {
+    "label": "Soybean Meal",
+    "ticker": "ZM",
+    "source": "USDA FAS, Oilseeds: World Markets and Trade, Nov 2026 (MY 2026/27), Table 08",
+    "total_mmt": 90.11,
+    "exports": [
+        ("ARG", "Argentina", 30.00),
+        ("BRA", "Brazil", 27.30),
+        ("USA", "United States", 20.59),
+        ("BOL", "Bolivia", 2.03),
+        ("PRY", "Paraguay", 2.00),
+    ],
+    "imports": [
+        ("IDN", "Indonesia", 6.98),
+        ("VNM", "Vietnam", 6.50),
+        ("PHL", "Philippines", 3.85),
+        ("THA", "Thailand", 3.40),
+        ("MEX", "Mexico", 3.25),
+        ("IRN", "Iran", 2.60),
+        ("GBR", "United Kingdom", 2.60),
+        ("COL", "Colombia", 2.55),
+        ("ECU", "Ecuador", 2.55),
+    ],
+}
+
+SOYBEAN_OIL = {
+    "label": "Soybean Oil",
+    "ticker": "ZL",
+    "source": "USDA FAS, Oilseeds: World Markets and Trade, Nov 2026 (MY 2026/27), Table 09",
+    "total_mmt": 15.10,
+    "exports": [
+        ("ARG", "Argentina", 6.75),
+        ("BRA", "Brazil", 1.90),
+        ("CHN", "China", 1.00),
+        ("RUS", "Russia", 0.70),
+        ("PRY", "Paraguay", 0.60),
+        ("TUR", "Turkey", 0.52),
+    ],
+    "imports": [
+        ("IND", "India", 5.00),
+        ("BGD", "Bangladesh", 0.80),
+        ("MAR", "Morocco", 0.65),
+        ("PER", "Peru", 0.60),
+        ("CAN", "Canada", 0.58),
+        ("KOR", "Korea, South", 0.48),
+        ("DZA", "Algeria", 0.45),
+        ("COL", "Colombia", 0.40),
+        ("VEN", "Venezuela", 0.36),
+    ],
+}
+
+COMMODITIES = {
+    "ZS": SOYBEANS,
+    "ZM": SOYBEAN_MEAL,
+    "ZL": SOYBEAN_OIL,
+    "ZC": CORN,
+    "ZW": WHEAT,
+}
 
 NOTE = (
-    "Illustrative, rounded marketing-year 2025/26 estimates (million metric tons) "
-    "compiled from USDA FAS/WASDE, China GACC and EU Commission reporting. "
-    "Not a live trade feed — see src/trade_data.py for sources."
+    "USDA FAS country-level world trade forecasts (MY 2026/27): Wheat & Corn from "
+    "\"Grain: World Markets and Trade\" (Dec 2026); Soybeans, Soybean Meal & Soybean "
+    "Oil from \"Oilseeds: World Markets and Trade\" (Nov 2026). EU and residual "
+    "\"Other\"/\"Unaccounted\" lines are bloc/residual totals, not single countries, "
+    "and are left off the country map. Figures are USDA's own forecasts and are "
+    "revised monthly — not a live customs feed."
 )
 
 if __name__ == "__main__":
-    print("Exporters:", EXPORTERS)
-    print("Importers:", IMPORTERS)
+    for key, c in COMMODITIES.items():
+        print(key, c["label"], "exports:", len(c["exports"]), "imports:", len(c["imports"]))

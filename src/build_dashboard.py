@@ -16,7 +16,7 @@ from pathlib import Path
 
 from crush_calc import compute_crush_series, corn_wheat_spread, soy_corn_ratio
 from data_loader import TICKERS, load_all
-from trade_data import EXPORTERS, IMPORTERS, NOTE as TRADE_NOTE
+from trade_data import COMMODITIES, NOTE as TRADE_NOTE
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
@@ -87,8 +87,16 @@ def build():
         },
         "raw": raw,
         "trade": {
-            "exporters": [{"iso3": a, "country": b, "mmt": c} for a, b, c in EXPORTERS],
-            "importers": [{"iso3": a, "country": b, "mmt": c} for a, b, c in IMPORTERS],
+            "commodities": {
+                key: {
+                    "label": c["label"],
+                    "source": c["source"],
+                    "total_mmt": c["total_mmt"],
+                    "exports": [{"iso3": a, "country": b, "mmt": v} for a, b, v in c["exports"]],
+                    "imports": [{"iso3": a, "country": b, "mmt": v} for a, b, v in c["imports"]],
+                }
+                for key, c in COMMODITIES.items()
+            },
             "note": TRADE_NOTE,
         },
     }
@@ -238,11 +246,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   </div>
 
   <div class="panel">
-    <h2>🌍 Global Soybean Trade Flows</h2>
-    <p class="desc">Hover a country for its volume. Color scale: red = lower volume, green = higher volume (scaled within exporters / importers separately).</p>
+    <h2>🌍 Global Trade Flows</h2>
+    <p class="desc">Country-level exports/imports by commodity, straight from USDA FAS's own world trade tables. Hover a country for its volume. Color scale: red = lower volume, green = higher volume (scaled within each view).</p>
+    <div class="map-toggle" id="commodityToggle"></div>
     <div class="map-toggle">
-      <button id="btnExports" class="active" onclick="showTradeMap('exports')">Exports</button>
-      <button id="btnImports" onclick="showTradeMap('imports')">Imports</button>
+      <button id="btnExports" class="active" onclick="showTradeMap(currentCommodity, 'exports')">Exports</button>
+      <button id="btnImports" onclick="showTradeMap(currentCommodity, 'imports')">Imports</button>
     </div>
     <div id="tradeMap" style="height:440px;"></div>
     <p class="trade-note" id="tradeNote"></p>
@@ -346,14 +355,30 @@ const mapLayoutBase = {
   },
 };
 
-function tradeTrace(kind) {
-  const rows = kind === "exports" ? DATA.trade.exporters : DATA.trade.importers;
+const commodityOrder = ["ZS", "ZM", "ZL", "ZC", "ZW"];
+let currentCommodity = "ZS";
+
+document.getElementById("commodityToggle").innerHTML = commodityOrder.map(k => {
+  const c = DATA.trade.commodities[k];
+  return `<button id="cmd-${k}" class="${k === currentCommodity ? "active" : ""}" onclick="selectCommodity('${k}')">${c.label}</button>`;
+}).join("");
+
+function selectCommodity(key) {
+  currentCommodity = key;
+  commodityOrder.forEach(k => document.getElementById("cmd-" + k).classList.toggle("active", k === key));
+  const activeDir = document.getElementById("btnImports").classList.contains("active") ? "imports" : "exports";
+  showTradeMap(key, activeDir);
+}
+
+function tradeTrace(commodityKey, kind) {
+  const commodity = DATA.trade.commodities[commodityKey];
+  const rows = kind === "exports" ? commodity.exports : commodity.imports;
   return [{
     type: "choropleth",
     locationmode: "ISO-3",
     locations: rows.map(r => r.iso3),
     z: rows.map(r => r.mmt),
-    text: rows.map(r => `${r.country}<br>${r.mmt.toFixed(1)} MMT/yr`),
+    text: rows.map(r => `${r.country}<br>${r.mmt.toFixed(2)} MMT (MY 2026/27)`),
     hoverinfo: "text",
     colorscale: "RdYlGn",
     colorbar: { title: "MMT / yr", tickfont: { color: "#e6edf3" }, titlefont: { color: "#e6edf3" } },
@@ -361,14 +386,15 @@ function tradeTrace(kind) {
   }];
 }
 
-function showTradeMap(kind) {
+function showTradeMap(commodityKey, kind) {
   document.getElementById("btnExports").classList.toggle("active", kind === "exports");
   document.getElementById("btnImports").classList.toggle("active", kind === "imports");
-  Plotly.react("tradeMap", tradeTrace(kind), mapLayoutBase, config);
+  const commodity = DATA.trade.commodities[commodityKey];
+  Plotly.react("tradeMap", tradeTrace(commodityKey, kind), mapLayoutBase, config);
   document.getElementById("tradeNote").textContent =
-    (kind === "exports" ? "Exporters — " : "Importers — ") + DATA.trade.note;
+    `${commodity.label} ${kind === "exports" ? "exporters" : "importers"} — ${commodity.source}. ` + DATA.trade.note;
 }
-showTradeMap("exports");
+showTradeMap(currentCommodity, "exports");
 
 // ---- Raw data tabs ----
 const tickerOrder = ["ZS", "ZL", "ZM", "ZC", "ZW"];
