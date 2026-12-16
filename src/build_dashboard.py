@@ -3,8 +3,9 @@ build_dashboard.py
 -------------------
 Generates docs/index.html — a self-contained, dark-themed interactive
 dashboard (Plotly via CDN, no build step) summarizing the soybean crush
-margin and grain-complex futures prices. Designed to be served straight
-from GitHub Pages (Settings -> Pages -> Deploy from /docs).
+margin, grain-complex futures prices, raw source data, and an illustrative
+global soybean trade-flow map. Designed to be served straight from GitHub
+Pages (Settings -> Pages -> Deploy from /docs).
 
 Run: python3 src/build_dashboard.py
 """
@@ -15,6 +16,7 @@ from pathlib import Path
 
 from crush_calc import compute_crush_series, corn_wheat_spread, soy_corn_ratio
 from data_loader import TICKERS, load_all
+from trade_data import EXPORTERS, IMPORTERS, NOTE as TRADE_NOTE
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
@@ -55,6 +57,20 @@ def build():
     zc_latest = data["ZC"][max(data["ZC"])]
     zw_latest = data["ZW"][max(data["ZW"])]
 
+    # --- raw OHLC per contract, newest first, for the Raw Data section ---
+    raw = {}
+    for ticker, (_, name, unit) in TICKERS.items():
+        bars = data[ticker]
+        rows = sorted(bars.values(), key=lambda b: b.date, reverse=True)
+        raw[ticker] = {
+            "name": name, "unit": unit,
+            "rows": [
+                {"date": b.date.isoformat(), "close": b.close, "open": b.open,
+                 "high": b.high, "low": b.low}
+                for b in rows
+            ],
+        }
+
     payload = {
         "crush": {"dates": crush_dates, "values": crush_vals},
         "index": {"dates": index_dates, "series": indexed},
@@ -68,6 +84,12 @@ def build():
             "latest_sc": round(latest_sc, 3),
             "zs": zs_latest.close, "zl": zl_latest.close, "zm": zm_latest.close,
             "zc": zc_latest.close, "zw": zw_latest.close,
+        },
+        "raw": raw,
+        "trade": {
+            "exporters": [{"iso3": a, "country": b, "mmt": c} for a, b, c in EXPORTERS],
+            "importers": [{"iso3": a, "country": b, "mmt": c} for a, b, c in IMPORTERS],
+            "note": TRADE_NOTE,
         },
     }
 
@@ -97,6 +119,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   header {
     padding: 28px 32px 20px; border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap;
   }
   header h1 { margin: 0 0 6px; font-size: 22px; font-weight: 600; }
   header p { margin: 0; color: var(--muted); font-size: 14px; }
@@ -105,6 +128,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     font-size: 12px; padding: 3px 10px; border-radius: 12px;
     background: #1f6feb22; color: var(--accent); border: 1px solid #1f6feb55;
   }
+  #refreshBtn {
+    display: flex; align-items: center; gap: 7px;
+    background: var(--panel); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 9px 16px; font-size: 13px; cursor: pointer;
+    font-family: inherit; white-space: nowrap; height: fit-content;
+  }
+  #refreshBtn:hover { border-color: var(--accent); color: var(--accent); }
+  #refreshBtn.spinning svg { animation: spin 0.7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
   main { padding: 24px 32px 48px; max-width: 1280px; margin: 0 auto; }
   .kpi-grid {
     display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -129,18 +161,52 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   footer { padding: 20px 32px 40px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--border); }
   footer a { color: var(--accent); text-decoration: none; }
   code { background: #1f242c; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+
+  /* Raw data tabs/table */
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+  .tab-btn {
+    background: #0d1117; color: var(--muted); border: 1px solid var(--border);
+    border-radius: 7px; padding: 6px 14px; font-size: 13px; cursor: pointer; font-family: inherit;
+  }
+  .tab-btn.active { background: var(--accent); color: #0d1117; border-color: var(--accent); font-weight: 600; }
+  .table-wrap { max-height: 360px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; }
+  table.raw { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.raw thead th {
+    position: sticky; top: 0; background: #1c222b; color: var(--text);
+    text-align: right; padding: 8px 12px; border-bottom: 1px solid var(--border); z-index: 1;
+  }
+  table.raw thead th:first-child, table.raw td:first-child { text-align: left; }
+  table.raw td { text-align: right; padding: 6px 12px; color: var(--text); border-bottom: 1px solid #21262d; }
+  table.raw tbody tr:hover { background: #1c222b; }
+
+  /* Trade map toggle */
+  .map-toggle { display: flex; gap: 8px; margin-bottom: 12px; }
+  .map-toggle button {
+    background: #0d1117; color: var(--muted); border: 1px solid var(--border);
+    border-radius: 7px; padding: 7px 16px; font-size: 13px; cursor: pointer; font-family: inherit;
+  }
+  .map-toggle button.active { background: var(--accent); color: #0d1117; border-color: var(--accent); font-weight: 600; }
+  .trade-note { font-size: 11.5px; color: var(--muted); margin-top: 10px; line-height: 1.5; }
 </style>
 </head>
 <body>
 
 <header>
-  <h1>🌾 CBOT Grain &amp; Oilseed Complex Dashboard</h1>
-  <p>Soybean board crush margin, indexed futures prices and inter-commodity spreads — ZS · ZL · ZM · ZC · ZW</p>
-  <div class="badges">
-    <span class="badge">Data: Investing.com (CBOT nearby contracts)</span>
-    <span class="badge">Auto-refresh ready: GitHub Actions</span>
-    <span class="badge">Built for Bunge Jr. Commodity Trader application</span>
+  <div>
+    <h1>🌾 CBOT Grain &amp; Oilseed Complex Dashboard</h1>
+    <p>Soybean board crush margin, indexed futures prices and inter-commodity spreads — ZS · ZL · ZM · ZC · ZW</p>
+    <div class="badges">
+      <span class="badge">Data: Investing.com (CBOT nearby contracts)</span>
+      <span class="badge">Auto-refresh ready: GitHub Actions</span>
+    </div>
   </div>
+  <button id="refreshBtn" onclick="refreshDashboard()">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+      <path d="M23 4v6h-6M1 20v-6h6"/>
+      <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+    </svg>
+    <span id="refreshLabel">Refresh</span>
+  </button>
 </header>
 
 <main>
@@ -170,6 +236,24 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       <div id="scChart" style="height:300px;"></div>
     </div>
   </div>
+
+  <div class="panel">
+    <h2>🌍 Global Soybean Trade Flows</h2>
+    <p class="desc">Hover a country for its volume. Color scale: red = lower volume, green = higher volume (scaled within exporters / importers separately).</p>
+    <div class="map-toggle">
+      <button id="btnExports" class="active" onclick="showTradeMap('exports')">Exports</button>
+      <button id="btnImports" onclick="showTradeMap('imports')">Imports</button>
+    </div>
+    <div id="tradeMap" style="height:440px;"></div>
+    <p class="trade-note" id="tradeNote"></p>
+  </div>
+
+  <div class="panel">
+    <h2>📄 Raw Data</h2>
+    <p class="desc">Source daily OHLC futures prices behind every chart above. Newest session first.</p>
+    <div class="tabs" id="rawTabs"></div>
+    <div class="table-wrap"><table class="raw" id="rawTable"></table></div>
+  </div>
 </main>
 
 <footer>
@@ -188,6 +272,17 @@ const layoutBase = {
   legend: { orientation: "h", y: 1.12 },
 };
 const config = { responsive: true, displayModeBar: false };
+
+// Refresh button — bypasses cache and reloads the deployed page
+function refreshDashboard() {
+  const btn = document.getElementById("refreshBtn");
+  const label = document.getElementById("refreshLabel");
+  btn.classList.add("spinning");
+  label.textContent = "Refreshing…";
+  const url = new URL(window.location.href);
+  url.searchParams.set("_r", Date.now());
+  setTimeout(() => { window.location.href = url.toString(); }, 350);
+}
 
 // KPI tiles
 const k = DATA.kpi;
@@ -235,6 +330,66 @@ Plotly.newPlot("scChart", [{
   x: DATA.sc_ratio.dates, y: DATA.sc_ratio.values, type: "scatter", mode: "lines",
   line: { color: "#f778ba", width: 2.5 }, name: "Soy/Corn Ratio",
 }], { ...layoutBase, yaxis: { ...layoutBase.yaxis, title: "ratio" } }, config);
+
+// ---- Global trade flow map ----
+const mapLayoutBase = {
+  paper_bgcolor: "#161b22",
+  font: { color: "#e6edf3", family: "-apple-system, Segoe UI, Helvetica, Arial, sans-serif", size: 12 },
+  margin: { l: 0, r: 0, t: 0, b: 0 },
+  geo: {
+    bgcolor: "#161b22",
+    showframe: false,
+    showcoastlines: true, coastlinecolor: "#30363d",
+    showland: true, landcolor: "#21262d",
+    showocean: true, oceancolor: "#0d1117",
+    projection: { type: "natural earth" },
+  },
+};
+
+function tradeTrace(kind) {
+  const rows = kind === "exports" ? DATA.trade.exporters : DATA.trade.importers;
+  return [{
+    type: "choropleth",
+    locationmode: "ISO-3",
+    locations: rows.map(r => r.iso3),
+    z: rows.map(r => r.mmt),
+    text: rows.map(r => `${r.country}<br>${r.mmt.toFixed(1)} MMT/yr`),
+    hoverinfo: "text",
+    colorscale: "RdYlGn",
+    colorbar: { title: "MMT / yr", tickfont: { color: "#e6edf3" }, titlefont: { color: "#e6edf3" } },
+    marker: { line: { color: "#0d1117", width: 0.6 } },
+  }];
+}
+
+function showTradeMap(kind) {
+  document.getElementById("btnExports").classList.toggle("active", kind === "exports");
+  document.getElementById("btnImports").classList.toggle("active", kind === "imports");
+  Plotly.react("tradeMap", tradeTrace(kind), mapLayoutBase, config);
+  document.getElementById("tradeNote").textContent =
+    (kind === "exports" ? "Exporters — " : "Importers — ") + DATA.trade.note;
+}
+showTradeMap("exports");
+
+// ---- Raw data tabs ----
+const tickerOrder = ["ZS", "ZL", "ZM", "ZC", "ZW"];
+function renderRawTable(ticker) {
+  tickerOrder.forEach(t => {
+    const btn = document.getElementById("tab-" + t);
+    if (btn) btn.classList.toggle("active", t === ticker);
+  });
+  const info = DATA.raw[ticker];
+  const table = document.getElementById("rawTable");
+  const head = `<thead><tr><th>Date</th><th>Close</th><th>Open</th><th>High</th><th>Low</th></tr></thead>`;
+  const body = "<tbody>" + info.rows.map(r => `
+    <tr><td>${r.date}</td><td>${r.close.toFixed(2)}</td><td>${r.open.toFixed(2)}</td><td>${r.high.toFixed(2)}</td><td>${r.low.toFixed(2)}</td></tr>
+  `).join("") + "</tbody>";
+  table.innerHTML = head + body;
+}
+document.getElementById("rawTabs").innerHTML = tickerOrder.map(t => {
+  const info = DATA.raw[t];
+  return `<button id="tab-${t}" class="tab-btn" onclick="renderRawTable('${t}')">${t} — ${info.name} (${info.unit})</button>`;
+}).join("");
+renderRawTable("ZS");
 </script>
 
 </body>
