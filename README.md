@@ -119,7 +119,7 @@ Every downstream calculation, chart and dashboard tile reads straight from these
 
 ## Why this project
 
-Built while applying for Bunge's *Junior Commodity Trader — Amsterdam & Rotterdam* role. Bunge's Amsterdam/Rotterdam hub processes soybeans into oil and meal for European food, feed and biofuel demand — crush margin is the single number that tells a trader whether it's economic to buy beans and run the plant versus sell or hold inventory, and the corn/wheat and soy/corn relationships inform origination and substitution decisions across the wider complex. This directly mirrors the JD's call for "supporting pricing and risk management across multiple products" with "intermediate Excel or programming skills."
+I have the cocoa knowledge and understanding both on ground and at the terminal level. But lately im seeing lot of focus on soybean and other oil seeds and coming from India which has a shortage of oil seeds and need to import oil seeds regularly to meet the demands, i want to see the market and how it functions and have a tracker ready for myself to get the data quickly instead of daily scrolling multiple pages and news articles."
 
 A companion pair of Excel workbooks (`.xlsx`, formula-driven, no hardcoded results) covering the same two models is available on request / in the portfolio alongside this repo.
 
