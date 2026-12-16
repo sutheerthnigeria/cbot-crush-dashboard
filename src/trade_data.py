@@ -23,15 +23,33 @@ Sources (current marketing-year forecast at time of writing):
 Notes on scope:
   - Figures are in million metric tons (MMT) per marketing year, per USDA's
     own forecast tables (not calendar-year customs data).
-  - The European Union, "Other"/"Others", and "Unaccounted" lines in USDA's
-    tables are bloc/residual aggregates, not single countries, so they are
-    left out of the country-level map below (a choropleth needs one ISO-3
-    code per shape) — the per-table TOTAL_MMT still reflects USDA's full
-    world total, EU and residual included, for an apples-to-apples check.
+  - USDA reports the European Union as ONE bloc line, not broken out by
+    member state (it is not aggregated by us — USDA's own table already
+    presents it that way). A per-country choropleth needs one ISO-3 shape
+    per value, so an earlier version of this module simply dropped that
+    line — which left all 27 EU members looking blank even where the bloc
+    is a major trader (e.g. the EU is the world's #2 wheat exporter here,
+    ahead of Canada). Fixed: every EU line is kept as an ("EU", ...) tuple
+    below and build_dashboard.py expands it across all 27 current member
+    ISO-3 codes, each shaded by the SAME bloc-wide value, with a hover
+    label that says plainly that the number is EU-wide, not national.
+  - USDA's "Other"/"Others" and "Unaccounted" lines are a residual across
+    many smaller countries that the table doesn't itemize — these cannot
+    be placed on a map at all (no single country). They are kept out of
+    the per-country list but captured in OTHER_MMT below, and the built
+    dashboard shows, under each map, what fraction of USDA's world total
+    the visible countries actually account for.
   - These are USDA's own forecasts, which get revised monthly (next Grain
     and Oilseeds WMT releases update these numbers) — not a live customs
     feed. For actual historical trade flows, see USDA FAS PSD Online
     (https://apps.fas.usda.gov/psdonline) or UN Comtrade for bilateral data.
+  - Africa shows up almost only as an importer across these five crops
+    (Egypt, Algeria, Nigeria, Morocco, Sudan, Kenya for wheat/corn/soy) —
+    South Africa (corn, 2.6 MMT) is the only African country that cracks
+    USDA's top-exporters list for any of the five. That's a real reading
+    of the data, not a gap in it: Africa is a large net importer and a
+    minor global exporter of grains/oilseeds specifically (its major ag
+    export crops lie elsewhere — cocoa, coffee, cotton).
 
 To refresh: re-run this module's WebFetch-sourced update against the latest
 circular PDFs linked above (or PSD Online once an API key is available) and
@@ -39,19 +57,30 @@ replace the tuples below.
 """
 from __future__ import annotations
 
+# EU-27 current member states, used to expand any ("EU", "European Union", mmt)
+# row into one shaded value per member — see note above.
+EU_MEMBERS = [
+    "AUT", "BEL", "BGR", "HRV", "CYP", "CZE", "DNK", "EST", "FIN", "FRA",
+    "DEU", "GRC", "HUN", "IRL", "ITA", "LVA", "LTU", "LUX", "MLT", "NLD",
+    "POL", "PRT", "ROU", "SVK", "SVN", "ESP", "SWE",
+]
+
 # ISO-3166 alpha-3 codes (Plotly choropleth locationmode="ISO-3")
-# Each entry: (iso3, country, million_metric_tons)
+# Each entry: (iso3, country, million_metric_tons); iso3 == "EU" is the bloc,
+# expanded at build time — see EU_MEMBERS above.
 
 WHEAT = {
     "label": "Wheat",
     "ticker": "ZW",
     "source": "USDA FAS, Grain: World Markets and Trade, Dec 2026 (MY 2026/27)",
     "total_mmt": 209.046,
+    "other_mmt": {"exports": 14.846, "imports": 65.329 + 4.717},  # "Others" + "Unaccounted"
     "exports": [
         ("RUS", "Russia", 38.000),
-        ("USA", "United States", 20.500),
+        ("EU", "European Union", 32.500),
         ("CAN", "Canada", 30.500),
         ("AUS", "Australia", 24.500),
+        ("USA", "United States", 20.500),
         ("ARG", "Argentina", 18.000),
         ("UKR", "Ukraine", 10.500),
         ("KAZ", "Kazakhstan", 9.500),
@@ -65,6 +94,7 @@ WHEAT = {
         ("DZA", "Algeria", 8.300),
         ("BRA", "Brazil", 8.000),
         ("PHL", "Philippines", 7.300),
+        ("EU", "European Union", 6.500),
         ("BGD", "Bangladesh", 6.500),
         ("VNM", "Vietnam", 6.400),
         ("CHN", "China", 6.000),
@@ -93,11 +123,13 @@ CORN = {
     "ticker": "ZC",
     "source": "USDA FAS, Grain: World Markets and Trade, Dec 2026 (MY 2026/27)",
     "total_mmt": 206.810,
+    "other_mmt": {"exports": 6.110, "imports": 24.030 + 7.380},  # "Others" + "Unaccounted"
     "exports": [
         ("USA", "United States", 80.000),
         ("ARG", "Argentina", 44.000),
         ("BRA", "Brazil", 41.000),
         ("UKR", "Ukraine", 19.000),
+        ("EU", "European Union", 1.600),
         ("RUS", "Russia", 3.200),
         ("PRY", "Paraguay", 3.100),
         ("CAN", "Canada", 2.800),
@@ -107,6 +139,7 @@ CORN = {
     ],
     "imports": [
         ("MEX", "Mexico", 26.700),
+        ("EU", "European Union", 22.500),
         ("JPN", "Japan", 15.500),
         ("VNM", "Vietnam", 15.200),
         ("EGY", "Egypt", 12.500),
@@ -139,6 +172,7 @@ SOYBEANS = {
     "ticker": "ZS",
     "source": "USDA FAS, Oilseeds: World Markets and Trade, Nov 2026 (MY 2026/27), Table 07",
     "total_mmt": 192.55,
+    "other_mmt": {"exports": 7.94, "imports": 25.38},
     "exports": [
         ("BRA", "Brazil", 118.00),
         ("USA", "United States", 46.81),
@@ -148,6 +182,7 @@ SOYBEANS = {
     ],
     "imports": [
         ("CHN", "China", 115.00),
+        ("EU", "European Union", 13.70),
         ("MEX", "Mexico", 6.75),
         ("ARG", "Argentina", 6.50),
         ("EGY", "Egypt", 5.00),
@@ -164,6 +199,7 @@ SOYBEAN_MEAL = {
     "ticker": "ZM",
     "source": "USDA FAS, Oilseeds: World Markets and Trade, Nov 2026 (MY 2026/27), Table 08",
     "total_mmt": 90.11,
+    "other_mmt": {"exports": 8.19, "imports": 31.50},
     "exports": [
         ("ARG", "Argentina", 30.00),
         ("BRA", "Brazil", 27.30),
@@ -172,6 +208,7 @@ SOYBEAN_MEAL = {
         ("PRY", "Paraguay", 2.00),
     ],
     "imports": [
+        ("EU", "European Union", 20.40),
         ("IDN", "Indonesia", 6.98),
         ("VNM", "Vietnam", 6.50),
         ("PHL", "Philippines", 3.85),
@@ -189,10 +226,12 @@ SOYBEAN_OIL = {
     "ticker": "ZL",
     "source": "USDA FAS, Oilseeds: World Markets and Trade, Nov 2026 (MY 2026/27), Table 09",
     "total_mmt": 15.10,
+    "other_mmt": {"exports": 2.83, "imports": 3.75},
     "exports": [
         ("ARG", "Argentina", 6.75),
         ("BRA", "Brazil", 1.90),
         ("CHN", "China", 1.00),
+        ("EU", "European Union", 0.80),
         ("RUS", "Russia", 0.70),
         ("PRY", "Paraguay", 0.60),
         ("TUR", "Turkey", 0.52),
@@ -200,6 +239,7 @@ SOYBEAN_OIL = {
     "imports": [
         ("IND", "India", 5.00),
         ("BGD", "Bangladesh", 0.80),
+        ("EU", "European Union", 0.65),
         ("MAR", "Morocco", 0.65),
         ("PER", "Peru", 0.60),
         ("CAN", "Canada", 0.58),
@@ -221,10 +261,10 @@ COMMODITIES = {
 NOTE = (
     "USDA FAS country-level world trade forecasts (MY 2026/27): Wheat & Corn from "
     "\"Grain: World Markets and Trade\" (Dec 2026); Soybeans, Soybean Meal & Soybean "
-    "Oil from \"Oilseeds: World Markets and Trade\" (Nov 2026). EU and residual "
-    "\"Other\"/\"Unaccounted\" lines are bloc/residual totals, not single countries, "
-    "and are left off the country map. Figures are USDA's own forecasts and are "
-    "revised monthly — not a live customs feed."
+    "Oil from \"Oilseeds: World Markets and Trade\" (Nov 2026). The EU is shaded as "
+    "one bloc value across all 27 members (USDA reports it that way, not broken out "
+    "nationally). Figures are USDA's own forecasts and are revised monthly — not a "
+    "live customs feed."
 )
 
 if __name__ == "__main__":

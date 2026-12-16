@@ -16,7 +16,43 @@ from pathlib import Path
 
 from crush_calc import compute_crush_series, corn_wheat_spread, soy_corn_ratio
 from data_loader import TICKERS, load_all
-from trade_data import COMMODITIES, NOTE as TRADE_NOTE
+from trade_data import COMMODITIES, EU_MEMBERS, NOTE as TRADE_NOTE
+
+
+def _expand_rows(rows):
+    """Expand any ('EU', 'European Union', mmt) row into one entry per EU
+    member state (same bloc-wide value, flagged is_eu), and compute how much
+    of the table this list of countries actually sums to (counting the EU
+    bloc once, not 27 times)."""
+    coverage = 0.0
+    out = []
+    for iso3, country, mmt in rows:
+        coverage += mmt
+        if iso3 == "EU":
+            for member in EU_MEMBERS:
+                out.append({"iso3": member, "country": country, "mmt": mmt, "is_eu": True})
+        else:
+            out.append({"iso3": iso3, "country": country, "mmt": mmt, "is_eu": False})
+    return out, coverage
+
+
+def _commodity_payload(c):
+    exp_rows, exp_coverage = _expand_rows(c["exports"])
+    imp_rows, imp_coverage = _expand_rows(c["imports"])
+    other = c.get("other_mmt", {"exports": 0.0, "imports": 0.0})
+    return {
+        "label": c["label"],
+        "source": c["source"],
+        "total_mmt": c["total_mmt"],
+        "exports": exp_rows,
+        "imports": imp_rows,
+        "coverage": {
+            "exports_pct": round(exp_coverage / c["total_mmt"] * 100, 1),
+            "imports_pct": round(imp_coverage / c["total_mmt"] * 100, 1),
+            "other_exports_mmt": round(other.get("exports", 0.0), 2),
+            "other_imports_mmt": round(other.get("imports", 0.0), 2),
+        },
+    }
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
@@ -87,16 +123,7 @@ def build():
         },
         "raw": raw,
         "trade": {
-            "commodities": {
-                key: {
-                    "label": c["label"],
-                    "source": c["source"],
-                    "total_mmt": c["total_mmt"],
-                    "exports": [{"iso3": a, "country": b, "mmt": v} for a, b, v in c["exports"]],
-                    "imports": [{"iso3": a, "country": b, "mmt": v} for a, b, v in c["imports"]],
-                }
-                for key, c in COMMODITIES.items()
-            },
+            "commodities": {key: _commodity_payload(c) for key, c in COMMODITIES.items()},
             "note": TRADE_NOTE,
         },
     }
@@ -378,7 +405,9 @@ function tradeTrace(commodityKey, kind) {
     locationmode: "ISO-3",
     locations: rows.map(r => r.iso3),
     z: rows.map(r => r.mmt),
-    text: rows.map(r => `${r.country}<br>${r.mmt.toFixed(2)} MMT (MY 2026/27)`),
+    text: rows.map(r => r.is_eu
+      ? `${r.country} (EU bloc total — not broken out by member state by USDA)<br>${r.mmt.toFixed(2)} MMT (MY 2026/27)`
+      : `${r.country}<br>${r.mmt.toFixed(2)} MMT (MY 2026/27)`),
     hoverinfo: "text",
     colorscale: "RdYlGn",
     colorbar: { title: "MMT / yr", tickfont: { color: "#e6edf3" }, titlefont: { color: "#e6edf3" } },
@@ -391,8 +420,14 @@ function showTradeMap(commodityKey, kind) {
   document.getElementById("btnImports").classList.toggle("active", kind === "imports");
   const commodity = DATA.trade.commodities[commodityKey];
   Plotly.react("tradeMap", tradeTrace(commodityKey, kind), mapLayoutBase, config);
+  const cov = commodity.coverage;
+  const pct = kind === "exports" ? cov.exports_pct : cov.imports_pct;
+  const otherMmt = kind === "exports" ? cov.other_exports_mmt : cov.other_imports_mmt;
   document.getElementById("tradeNote").textContent =
-    `${commodity.label} ${kind === "exports" ? "exporters" : "importers"} — ${commodity.source}. ` + DATA.trade.note;
+    `${commodity.label} ${kind === "exports" ? "exporters" : "importers"} — ${commodity.source}. ` +
+    `Shown countries (EU counted once) cover ${pct}% of USDA's ${commodity.total_mmt.toFixed(1)} MMT world total; ` +
+    `the remaining ${otherMmt.toFixed(2)} MMT is USDA's "Other"/"Unaccounted" residual across many smaller ` +
+    `countries not itemized in the source table. ` + DATA.trade.note;
 }
 showTradeMap(currentCommodity, "exports");
 
