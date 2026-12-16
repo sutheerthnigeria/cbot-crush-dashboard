@@ -1,0 +1,60 @@
+name: Daily data refresh & dashboard rebuild
+
+# Runs on weekdays after CBOT grain/oilseed futures settle, rebuilds the
+# dashboard from the data in /data, and publishes it via GitHub Pages.
+#
+# NOTE: the scrape step below is a placeholder — add a scraper (or a paid
+# market-data API call) that appends each contract's new daily bar to the
+# matching CSV in /data before the "Rebuild dashboard" step runs. Everything
+# downstream (crush_calc.py, build_dashboard.py, make_readme_charts.py)
+# already reads from those CSVs with no other code changes required.
+
+on:
+  schedule:
+    - cron: "30 22 * * 1-5"   # ~16:30 CT, after CBOT grain settlement, Mon-Fri
+  workflow_dispatch: {}        # allow manual runs from the Actions tab
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  update-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # - name: Fetch today's settlement prices
+      #   run: python3 src/fetch_daily_data.py   # appends to data/*.csv — TODO
+
+      - name: Rebuild dashboard
+        run: python3 src/build_dashboard.py
+
+      - name: Rebuild README charts
+        run: python3 src/make_readme_charts.py
+
+      - name: Commit updated data & dashboard
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/ docs/
+          git diff --quiet --cached || git commit -m "chore: daily data refresh $(date -u +%F)"
+          git push
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+      - name: Deploy to GitHub Pages
+        uses: actions/deploy-pages@v4
