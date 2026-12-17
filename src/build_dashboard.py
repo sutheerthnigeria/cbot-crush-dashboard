@@ -37,6 +37,7 @@ def _rows_payload(rows):
 def _commodity_payload(c):
     exp_rows, exp_sampled = _rows_payload(c["exports"])
     imp_rows, imp_sampled = _rows_payload(c["imports"])
+    not_shown = c.get("not_shown", {"exports": [], "imports": []})
     return {
         "label": c["label"],
         "source": c["source"],
@@ -47,6 +48,10 @@ def _commodity_payload(c):
             "imports_sampled_mmt": round(imp_sampled, 2),
             "exports_n": len(exp_rows),
             "imports_n": len(imp_rows),
+        },
+        "not_shown": {
+            "exports": not_shown.get("exports", []),
+            "imports": not_shown.get("imports", []),
         },
     }
 
@@ -218,6 +223,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   .map-toggle button.active { background: var(--accent); color: #0d1117; border-color: var(--accent); font-weight: 600; }
   .trade-note { font-size: 11.5px; color: var(--muted); margin-top: 10px; line-height: 1.5; }
+  .trade-gap { font-size: 11.5px; color: #f0883e; margin-top: 6px; line-height: 1.5; }
+  .trade-gap:empty { display: none; }
 </style>
 </head>
 <body>
@@ -269,8 +276,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   </div>
 
   <div class="panel">
-    <h2>🌍 Global Trade Flows (2024 actuals, UN Comtrade)</h2>
-    <p class="desc">Country-level exports/imports by commodity, pulled directly from UN Comtrade customs declarations (HS codes, 2024 calendar year, 2023 fallback noted per country) — real per-country figures, not a USDA EU-bloc estimate. Hover a country for its volume and sourcing. Color scale: red = lower volume, green = higher volume (scaled within each view). Note: this is historical 2024/2023 trade data, a different vintage from the real-time 2026 futures data in the rest of this dashboard.</p>
+    <h2>🌍 Global Trade Flows (2025 actuals, UN Comtrade)</h2>
+    <p class="desc">Country-level exports/imports by commodity, pulled directly from UN Comtrade customs declarations (HS codes, 2025 calendar year, 2024/2023 fallback noted per country) — real per-country figures, Comtrade-only (no USDA blending, including to fill gaps). Hover a country for its volume, sourcing, and vintage year. Color scale: red = lower volume, green = higher volume (scaled within each view). Note: this is historical 2025/2024 trade data, a different vintage from the real-time 2026 futures data in the rest of this dashboard.</p>
     <div class="map-toggle" id="commodityToggle"></div>
     <div class="map-toggle">
       <button id="btnExports" class="active" onclick="showTradeMap(currentCommodity, 'exports')">Exports</button>
@@ -278,6 +285,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     </div>
     <div id="tradeMap" style="height:440px;"></div>
     <p class="trade-note" id="tradeNote"></p>
+    <p class="trade-gap" id="tradeGap"></p>
   </div>
 
   <div class="panel">
@@ -419,8 +427,12 @@ function showTradeMap(commodityKey, kind) {
   const sampledMmt = kind === "exports" ? cov.exports_sampled_mmt : cov.imports_sampled_mmt;
   document.getElementById("tradeNote").textContent =
     `${commodity.label} ${kind === "exports" ? "exporters" : "importers"} — ${commodity.source}. ` +
-    `The ${n} countries shown here account for ${sampledMmt.toFixed(2)} MMT of documented 2024/2023 Comtrade ` +
+    `The ${n} countries shown here account for ${sampledMmt.toFixed(2)} MMT of documented Comtrade ` +
     `trade (a sample, not a verified world total — the free Comtrade API has no single "world total" call). ` + DATA.trade.note;
+  const gaps = kind === "exports" ? commodity.not_shown.exports : commodity.not_shown.imports;
+  document.getElementById("tradeGap").textContent = gaps && gaps.length
+    ? `⚠ Not shown: ${gaps.join(", ")}.`
+    : "";
 }
 showTradeMap(currentCommodity, "exports");
 
