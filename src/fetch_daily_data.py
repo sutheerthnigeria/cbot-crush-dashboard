@@ -73,6 +73,8 @@ def fetch_yahoo(symbol: str) -> list[Bar]:
     timestamps = result["timestamp"]
     quote = result["indicators"]["quote"][0]
     bars = []
+    print(f"DEBUG {symbol}: raw timestamps -> " + ", ".join(
+        datetime.fromtimestamp(t, tz=timezone.utc).isoformat() for t in timestamps), file=sys.stderr)
     for i, ts in enumerate(timestamps):
         o, h, l, c = (quote[k][i] for k in ("open", "high", "low", "close"))
         if None in (o, h, l, c):
