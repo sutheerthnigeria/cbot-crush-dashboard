@@ -27,8 +27,11 @@ import urllib.request
 import urllib.error
 import json
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
+
+EASTERN = ZoneInfo("America/New_York")
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
@@ -73,16 +76,16 @@ def fetch_yahoo(symbol: str) -> list[Bar]:
     timestamps = result["timestamp"]
     quote = result["indicators"]["quote"][0]
     bars = []
-    print(f"DEBUG {symbol}: raw timestamps -> " + ", ".join(
-        datetime.fromtimestamp(t, tz=timezone.utc).isoformat() for t in timestamps), file=sys.stderr)
     for i, ts in enumerate(timestamps):
         o, h, l, c = (quote[k][i] for k in ("open", "high", "low", "close"))
         if None in (o, h, l, c):
             continue  # in-progress/incomplete session
-        # CBOT settles in the exchange's local date; using UTC-6 (America/Chicago,
-        # standard time, which covers the trading session close) to bucket the
-        # timestamp avoids off-by-one day rollovers from pure UTC truncation.
-        d = (datetime.fromtimestamp(ts, tz=timezone.utc) - timedelta(hours=6)).date()
+        # Yahoo's daily bar for these contracts is timestamped at local
+        # midnight US/Eastern (confirmed empirically: every timestamp lands
+        # on :00:00 after converting to America/New_York), not CBOT's own
+        # Chicago time zone -- converting via zoneinfo avoids the off-by-one
+        # day a hardcoded UTC offset would introduce, and handles DST.
+        d = datetime.fromtimestamp(ts, tz=timezone.utc).astimezone(EASTERN).date()
         bars.append(Bar(d=d, close=round(c, 2), open=round(o, 2),
                          high=round(h, 2), low=round(l, 2)))
     return bars
