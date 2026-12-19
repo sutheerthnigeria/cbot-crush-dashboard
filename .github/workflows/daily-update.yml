@@ -1,13 +1,9 @@
 name: Daily data refresh & dashboard rebuild
 
-# Runs on weekdays after CBOT grain/oilseed futures settle, rebuilds the
-# dashboard from the data in /data, and publishes it via GitHub Pages.
-#
-# NOTE: the scrape step below is a placeholder — add a scraper (or a paid
-# market-data API call) that appends each contract's new daily bar to the
-# matching CSV in /data before the "Rebuild dashboard" step runs. Everything
-# downstream (crush_calc.py, build_dashboard.py, make_readme_charts.py)
-# already reads from those CSVs with no other code changes required.
+# Runs on weekdays after CBOT grain/oilseed futures settle, fetches each
+# contract's new daily bar (src/fetch_daily_data.py, Yahoo Finance primary /
+# Stooq fallback), rebuilds the dashboard from the data in /data, and
+# publishes it via GitHub Pages.
 
 on:
   schedule:
@@ -37,8 +33,8 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      # - name: Fetch today's settlement prices
-      #   run: python3 src/fetch_daily_data.py   # appends to data/*.csv — TODO
+      - name: Fetch today's settlement prices
+        run: python3 src/fetch_daily_data.py
 
       - name: Rebuild dashboard
         run: python3 src/build_dashboard.py
