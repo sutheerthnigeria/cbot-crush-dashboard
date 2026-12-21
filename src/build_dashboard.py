@@ -240,6 +240,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .trade-gap:empty { display: none; }
   .raw-unit { font-size: 11.5px; color: #f0883e; margin: 10px 0 8px; line-height: 1.5; }
   .raw-conv { color: var(--muted); font-family: "SFMono-Regular", Consolas, monospace; }
+  .kpi-conv {
+    font-size: 11.5px; color: var(--muted); margin: -16px 0 28px; line-height: 1.6;
+    font-family: "SFMono-Regular", Consolas, monospace;
+  }
 </style>
 </head>
 <body>
@@ -264,6 +268,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
 <main>
   <div class="kpi-grid" id="kpis"></div>
+  <p class="kpi-conv" id="kpiConv"></p>
 
   <div class="panel">
     <h2>Soybean Board Crush Margin</h2>
@@ -355,10 +360,10 @@ const kpis = [
   { label: "Window Avg Crush Margin", value: `$${k.avg_crush.toFixed(2)}/bu`, sub: "~1 month window" },
   { label: "Corn / Wheat Spread", value: `${k.latest_cw.toFixed(2)}¢/bu`, sub: "ZW − ZC" },
   { label: "Soy / Corn Ratio", value: k.latest_sc.toFixed(2), sub: "ZS ÷ ZC" },
-  { label: "ZS Soybeans", value: `${k.zs.toFixed(2)}¢/bu`, sub: `nearby contract  •  ≈ $${mtZS}/MT` },
-  { label: "ZL Soybean Oil", value: `${k.zl.toFixed(2)}¢/lb`, sub: `nearby contract  •  ≈ $${mtZL}/MT` },
-  { label: "ZM Soybean Meal", value: `$${k.zm.toFixed(2)}/ton`, sub: `nearby contract  •  ≈ $${mtZM}/MT` },
-  { label: "ZC Corn / ZW Wheat", value: `${k.zc.toFixed(2)} / ${k.zw.toFixed(2)}`, sub: `cents/bu  •  ≈ $${mtZC} / $${mtZW} per MT` },
+  { label: "ZS Soybeans", value: `${k.zs.toFixed(2)}¢/bu`, sub: `1 bu = 27.22 kg  •  ≈ $${mtZS}/MT` },
+  { label: "ZL Soybean Oil", value: `${k.zl.toFixed(2)}¢/lb`, sub: `1 lb = 0.4536 kg  •  ≈ $${mtZL}/MT` },
+  { label: "ZM Soybean Meal", value: `$${k.zm.toFixed(2)}/ton`, sub: `1 ton = 0.9072 MT  •  ≈ $${mtZM}/MT` },
+  { label: "ZC Corn / ZW Wheat", value: `${k.zc.toFixed(2)} / ${k.zw.toFixed(2)}`, sub: `1 bu = 25.40 / 27.22 kg  •  ≈ $${mtZC} / $${mtZW} per MT` },
 ];
 document.getElementById("kpis").innerHTML = kpis.map(t => `
   <div class="kpi">
@@ -366,6 +371,10 @@ document.getElementById("kpis").innerHTML = kpis.map(t => `
     <div class="value">${t.value}</div>
     <div class="sub">${t.sub}</div>
   </div>`).join("");
+document.getElementById("kpiConv").innerHTML =
+  `Weight basis: 1 bu soybeans/wheat = 27.22 kg (60 lb)  •  1 bu corn = 25.40 kg (56 lb)  •  ` +
+  `1 lb = 0.4536 kg  •  1 short ton = 0.9072 MT  —  cents/bu, cents/lb and $/short ton above each ` +
+  `convert to $/MT using these factors.`;
 
 // Crush margin chart
 Plotly.newPlot("crushChart", [{
