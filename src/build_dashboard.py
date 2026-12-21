@@ -342,15 +342,23 @@ function refreshDashboard() {
 
 // KPI tiles
 const k = DATA.kpi;
+// Same $/MT factors as the Raw Data section's conversion lines -- shown here
+// too since these four cards sit side by side with three different units
+// (cents/bu, cents/lb, $/short ton) and are the first thing anyone sees.
+const mtZS = (k.zs / 100 * 36.7437).toFixed(2);
+const mtZL = (k.zl / 100 * 2204.62).toFixed(2);
+const mtZM = (k.zm * 1.1023).toFixed(2);
+const mtZC = (k.zc / 100 * 39.3684).toFixed(2);
+const mtZW = (k.zw / 100 * 36.7437).toFixed(2);
 const kpis = [
   { label: "Latest Crush Margin", value: `$${k.latest_crush.toFixed(2)}/bu`, sub: `as of ${k.latest_crush_date}` },
   { label: "Window Avg Crush Margin", value: `$${k.avg_crush.toFixed(2)}/bu`, sub: "~1 month window" },
   { label: "Corn / Wheat Spread", value: `${k.latest_cw.toFixed(2)}¢/bu`, sub: "ZW − ZC" },
   { label: "Soy / Corn Ratio", value: k.latest_sc.toFixed(2), sub: "ZS ÷ ZC" },
-  { label: "ZS Soybeans", value: `${k.zs.toFixed(2)}¢/bu`, sub: "nearby contract" },
-  { label: "ZL Soybean Oil", value: `${k.zl.toFixed(2)}¢/lb`, sub: "nearby contract" },
-  { label: "ZM Soybean Meal", value: `$${k.zm.toFixed(2)}/ton`, sub: "nearby contract" },
-  { label: "ZC Corn / ZW Wheat", value: `${k.zc.toFixed(2)} / ${k.zw.toFixed(2)}`, sub: "cents/bu" },
+  { label: "ZS Soybeans", value: `${k.zs.toFixed(2)}¢/bu`, sub: `nearby contract  •  ≈ $${mtZS}/MT` },
+  { label: "ZL Soybean Oil", value: `${k.zl.toFixed(2)}¢/lb`, sub: `nearby contract  •  ≈ $${mtZL}/MT` },
+  { label: "ZM Soybean Meal", value: `$${k.zm.toFixed(2)}/ton`, sub: `nearby contract  •  ≈ $${mtZM}/MT` },
+  { label: "ZC Corn / ZW Wheat", value: `${k.zc.toFixed(2)} / ${k.zw.toFixed(2)}`, sub: `cents/bu  •  ≈ $${mtZC} / $${mtZW} per MT` },
 ];
 document.getElementById("kpis").innerHTML = kpis.map(t => `
   <div class="kpi">
