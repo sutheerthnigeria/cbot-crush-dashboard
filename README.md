@@ -4,13 +4,13 @@
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 ![Dashboard](https://img.shields.io/badge/dashboard-GitHub%20Pages-informational)
-![Data](https://img.shields.io/badge/data-Investing.com-orange)
+![Data](https://img.shields.io/badge/data-Yahoo%20Finance-orange)
 
 A daily-updatable tracker for the **soybean board crush margin** and the wider **CBOT grain & oilseed complex** (Soybeans, Soybean Oil, Soybean Meal, Corn, Wheat) — built to mirror how a commodity trading desk monitors processing economics and inter-commodity relative value.
 
-**[🔴 Live interactive dashboard →](https://claude.ai/artifact/9PECdU1hE5ELDJiPUGbCuj)** *(or serve `/docs` via GitHub Pages — see below)*
+**[🔴 Live interactive dashboard →](https://sutheerthnigeria.github.io/cbot-crush-dashboard/)**
 
-> Built as a CV / portfolio project for commodity trading roles (soybean complex, pricing & risk support), inspired by Bunge's Amsterdam & Rotterdam oilseed processing business.
+> Built as a CV / portfolio project for commodity trading roles (soybean complex, pricing & risk support).
 
 ---
 
@@ -64,13 +64,14 @@ See [`src/crush_calc.py`](src/crush_calc.py) for the implementation — plain Py
 
 ```
 .
-├── data/                     # Daily OHLC CSVs per contract — the only hand-maintained input
+├── data/                     # Daily OHLC CSVs per contract, updated by the scheduled job
 │   ├── soybean_zs.csv        # ZS  US Soybeans      (cents/bu)
 │   ├── soybean_oil_zl.csv    # ZL  US Soybean Oil    (cents/lb)
 │   ├── soybean_meal_zm.csv   # ZM  US Soybean Meal   ($/short ton)
 │   ├── corn_zc.csv           # ZC  US Corn           (cents/bu)
 │   └── wheat_zw.csv          # ZW  US Wheat          (cents/bu)
 ├── src/
+│   ├── fetch_daily_data.py   # Pulls new daily bars (Yahoo Finance, Stooq fallback)
 │   ├── data_loader.py        # Loads/validates the CSVs into typed Bar objects
 │   ├── crush_calc.py         # Crush margin, corn/wheat spread, soy/corn ratio
 │   ├── build_dashboard.py    # Generates docs/index.html (Plotly, GitHub Pages–ready)
@@ -105,15 +106,9 @@ Then enable **Settings → Pages → Deploy from a branch → `/docs`** on the G
 
 ## Keeping it current
 
-Each trading day, append that day's **Date, Close, Open, High, Low** to the relevant CSV in `/data` (newest row last) — from the contract's Investing.com historical-data page:
+The data updates itself. `.github/workflows/daily-update.yml` runs every weekday after CBOT settlement: it fetches new daily bars with [`src/fetch_daily_data.py`](src/fetch_daily_data.py) (Yahoo Finance, with Stooq as fallback), appends them to the CSVs in `/data`, rebuilds the dashboard and charts, and redeploys GitHub Pages.
 
-- [ZS — US Soybeans](https://www.investing.com/commodities/us-soybeans-historical-data)
-- [ZL — US Soybean Oil](https://www.investing.com/commodities/us-soybean-oil-historical-data)
-- [ZM — US Soybean Meal](https://www.investing.com/commodities/us-soybean-meal-historical-data)
-- [ZC — US Corn](https://www.investing.com/commodities/us-corn-historical-data)
-- [ZW — US Wheat](https://www.investing.com/commodities/us-wheat-historical-data)
-
-Every downstream calculation, chart and dashboard tile reads straight from these CSVs — nothing is hardcoded, so re-running the two build scripts is the only step needed after an update. `.github/workflows/daily-update.yml` sketches how this becomes a fully unattended daily job (scrape → commit → redeploy Pages) once a scraping step is wired in.
+The initial price history was compiled from Investing.com. Every downstream calculation, chart and dashboard tile reads straight from the CSVs, so nothing is hardcoded.
 
 ---
 
@@ -125,4 +120,4 @@ A companion pair of Excel workbooks (`.xlsx`, formula-driven, no hardcoded resul
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE). Data is sourced from Investing.com for personal/educational use; see their [terms](https://www.investing.com/about-us/terms-and-conditions) before redistributing.
+MIT — see [`LICENSE`](LICENSE). Price data comes from Yahoo Finance (Stooq as fallback), with initial history from Investing.com, for personal/educational use; check each provider's terms before redistributing.
