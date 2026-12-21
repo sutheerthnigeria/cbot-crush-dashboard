@@ -225,6 +225,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .trade-note { font-size: 11.5px; color: var(--muted); margin-top: 10px; line-height: 1.5; }
   .trade-gap { font-size: 11.5px; color: #f0883e; margin-top: 6px; line-height: 1.5; }
   .trade-gap:empty { display: none; }
+  .raw-unit { font-size: 11.5px; color: #f0883e; margin: 10px 0 8px; line-height: 1.5; }
 </style>
 </head>
 <body>
@@ -234,8 +235,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <h1>🌾 CBOT Grain &amp; Oilseed Complex Dashboard</h1>
     <p>Soybean board crush margin, indexed futures prices and inter-commodity spreads — ZS · ZL · ZM · ZC · ZW</p>
     <div class="badges">
-      <span class="badge">Data: Investing.com (CBOT nearby contracts)</span>
-      <span class="badge">Auto-refresh ready: GitHub Actions</span>
+      <span class="badge">Data: Yahoo Finance / Stooq (CBOT nearby contracts)</span>
+      <span class="badge">Auto-refresh: daily via GitHub Actions</span>
     </div>
   </div>
   <button id="refreshBtn" onclick="refreshDashboard()">
@@ -292,12 +293,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <h2>📄 Raw Data</h2>
     <p class="desc">Source daily OHLC futures prices behind every chart above. Newest session first.</p>
     <div class="tabs" id="rawTabs"></div>
+    <p class="raw-unit" id="rawUnit"></p>
     <div class="table-wrap"><table class="raw" id="rawTable"></table></div>
   </div>
 </main>
 
 <footer>
-  Data sourced from <a href="https://www.investing.com/commodities/grains" target="_blank">Investing.com</a> historical data pages for CBOT ZS / ZL / ZM / ZC / ZW nearby contracts.
+  Historical prices originally compiled from Investing.com; the daily refresh pulls new sessions from Yahoo Finance (Stooq as fallback) for CBOT ZS / ZL / ZM / ZC / ZW nearby contracts.
   Methodology and update instructions in <code>README.md</code>. Not investment advice.
 </footer>
 
@@ -445,11 +447,13 @@ function renderRawTable(ticker) {
   });
   const info = DATA.raw[ticker];
   const table = document.getElementById("rawTable");
-  const head = `<thead><tr><th>Date</th><th>Close</th><th>Open</th><th>High</th><th>Low</th></tr></thead>`;
+  const head = `<thead><tr><th>Date</th><th>Close (${info.unit})</th><th>Open (${info.unit})</th><th>High (${info.unit})</th><th>Low (${info.unit})</th></tr></thead>`;
   const body = "<tbody>" + info.rows.map(r => `
     <tr><td>${r.date}</td><td>${r.close.toFixed(2)}</td><td>${r.open.toFixed(2)}</td><td>${r.high.toFixed(2)}</td><td>${r.low.toFixed(2)}</td></tr>
   `).join("") + "</tbody>";
   table.innerHTML = head + body;
+  document.getElementById("rawUnit").textContent =
+    `⚠ All prices below are in ${info.unit} — not comparable across tabs without converting (each CBOT contract is quoted in its own convention, not a different currency).`;
 }
 document.getElementById("rawTabs").innerHTML = tickerOrder.map(t => {
   const info = DATA.raw[t];
