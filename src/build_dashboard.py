@@ -18,6 +18,19 @@ from crush_calc import compute_crush_series, corn_wheat_spread, soy_corn_ratio
 from data_loader import TICKERS, load_all
 from trade_data import COMMODITIES, NOTE as TRADE_NOTE
 
+# CBOT bushel weights vary by grain (soybeans/wheat: 60 lb/bu; corn: 56 lb/bu),
+# so each contract needs its own cents(or $)-per-unit -> $/MT factor. Figures
+# are the standard trade conversion constants (1 bushel soybeans/wheat =
+# 27.2155 kg -> 36.7437 bu/MT; 1 bushel corn = 25.4012 kg -> 39.3684 bu/MT;
+# 1 short ton = 0.907185 MT; 1 lb = 0.453592 kg -> 2204.62 lb/MT).
+CONVERSIONS = {
+    "ZS": "1 bu = 27.22 kg (60 lb)  \u2022  $/MT = cents/bu \u00f7 100 \u00d7 36.7437",
+    "ZL": "1 lb = 0.4536 kg  \u2022  $/MT = cents/lb \u00f7 100 \u00d7 2204.62",
+    "ZM": "1 short ton = 0.9072 MT  \u2022  $/MT = $/short ton \u00d7 1.1023",
+    "ZC": "1 bu = 25.40 kg (56 lb)  \u2022  $/MT = cents/bu \u00f7 100 \u00d7 39.3684",
+    "ZW": "1 bu = 27.22 kg (60 lb)  \u2022  $/MT = cents/bu \u00f7 100 \u00d7 36.7437",
+}
+
 
 def _rows_payload(rows):
     """Turn a (iso3, country, mmt, estimated, year) tuple list into dict rows
@@ -100,7 +113,7 @@ def build():
         bars = data[ticker]
         rows = sorted(bars.values(), key=lambda b: b.date, reverse=True)
         raw[ticker] = {
-            "name": name, "unit": unit,
+            "name": name, "unit": unit, "conversion": CONVERSIONS[ticker],
             "rows": [
                 {"date": b.date.isoformat(), "close": b.close, "open": b.open,
                  "high": b.high, "low": b.low}
@@ -226,6 +239,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .trade-gap { font-size: 11.5px; color: #f0883e; margin-top: 6px; line-height: 1.5; }
   .trade-gap:empty { display: none; }
   .raw-unit { font-size: 11.5px; color: #f0883e; margin: 10px 0 8px; line-height: 1.5; }
+  .raw-conv { color: var(--muted); font-family: "SFMono-Regular", Consolas, monospace; }
 </style>
 </head>
 <body>
@@ -452,8 +466,10 @@ function renderRawTable(ticker) {
     <tr><td>${r.date}</td><td>${r.close.toFixed(2)}</td><td>${r.open.toFixed(2)}</td><td>${r.high.toFixed(2)}</td><td>${r.low.toFixed(2)}</td></tr>
   `).join("") + "</tbody>";
   table.innerHTML = head + body;
-  document.getElementById("rawUnit").textContent =
-    `⚠ All prices below are in ${info.unit} — not comparable across tabs without converting (each CBOT contract is quoted in its own convention, not a different currency).`;
+  document.getElementById("rawUnit").innerHTML =
+    `⚠ All prices below are in ${info.unit} — not comparable across tabs without converting ` +
+    `(each CBOT contract is quoted in its own convention, not a different currency).` +
+    `<br><span class="raw-conv">↳ ${info.conversion}</span>`;
 }
 document.getElementById("rawTabs").innerHTML = tickerOrder.map(t => {
   const info = DATA.raw[t];
